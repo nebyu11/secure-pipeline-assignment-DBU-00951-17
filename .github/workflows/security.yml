@@ -6,7 +6,12 @@ on:
   push:
     branches: [ "main" ]
 
+permissions:
+  contents: read
+  security-events: write
+
 jobs:
+  # PART 1: Secret Scanning
   gitleaks:
     name: Gitleaks Secret Scan
     runs-on: ubuntu-latest
@@ -19,6 +24,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+  # PART 2A: SAST
   semgrep:
     name: Semgrep SAST
     runs-on: ubuntu-latest
@@ -29,6 +35,7 @@ jobs:
       - name: Run Semgrep (p/security-audit + p/javascript)
         run: semgrep scan --config p/security-audit --config p/javascript --error .
 
+  # PART 2B: SCA Filesystem Scan
   trivy-sca:
     name: Trivy SCA (CRITICAL,HIGH)
     runs-on: ubuntu-latest
@@ -43,6 +50,7 @@ jobs:
           exit-code: '1'
           ignore-unfixed: true
 
+  # PART 2C: IaC Scanning
   checkov:
     name: Checkov IaC Scan
     runs-on: ubuntu-latest
@@ -53,3 +61,74 @@ jobs:
         with:
           directory: terraform/
           soft_fail: false
+
+  # BUILD & UNIT TEST (feeds dast-scan via needs:)
+  build-and-test:
+    name: Build & Unit Test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - run: npm ci
+      - run: npm test
+      - run: docker build -t myapp:${{ github.sha }} .
+
+  # PART 3A: Two-Job Pattern — HARD GATE (blocks merge on fixable CRITICAL/HIGH)
+  hard-gate:
+    name: Hard Gate (CRITICAL,HIGH)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build Container Image
+        run: docker build -t myapp:${{ github.sha }} .
+      - name: Trivy HARD Container Scan
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: myapp:${{ github.sha }}
+          severity: 'CRITICAL,HIGH'
+          exit-code: '1'
+          ignore-unfixed: true
+
+  # PART 3B: Two-Job Pattern — SOFT GATE (logs MEDIUM/LOW via SARIF, never blocks)
+  soft-gate:
+    name: Soft Gate (MEDIUM,LOW)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build Container Image
+        run: docker build -t myapp:${{ github.sha }} .
+      - name: Trivy SOFT Container Scan
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: myapp:${{ github.sha }}
+          severity: 'MEDIUM,LOW'
+          exit-code: '0'
+          format: 'sarif'
+          output: 'trivy-soft.sarif'
+      - name: Upload SARIF to Security Tab
+        uses: github/codeql-action/upload-sarif@v3
+        if: always()
+        with:
+          sarif_file: 'trivy-soft.sarif'
+
+  # PART 4: DAST Capstone Stage (depends strictly on build-and-test)
+  dast-scan:
+    name: OWASP ZAP DAST Scan
+    needs: build-and-test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: ZAP Baseline Scan
+        uses: zaproxy/action-baseline@v0.12.0
+        with:
+          target: 'https://example.com'
+          fail_action: false
+          allow_issue_writing: false
+      - name: Upload ZAP HTML Report
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: zap-baseline-report
+          path: report_html.html
