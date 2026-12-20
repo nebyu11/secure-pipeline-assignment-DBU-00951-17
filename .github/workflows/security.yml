@@ -26,8 +26,8 @@ jobs:
       image: semgrep/semgrep
     steps:
       - uses: actions/checkout@v4
-      - name: Run Semgrep (p/security-audit)
-        run: semgrep scan --config p/security-audit --error .
+      - name: Run Semgrep (p/security-audit + p/javascript)
+        run: semgrep scan --config p/security-audit --config p/javascript --error .
 
   trivy-sca:
     name: Trivy SCA (CRITICAL,HIGH)
@@ -35,7 +35,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Run Trivy Filesystem Scan
-        uses: aquasecurity/trivy-action@0.36.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           scan-type: 'fs'
           scan-ref: '.'
