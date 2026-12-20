@@ -1,0 +1,28 @@
+policy:
+  fail_on:                        # HARD GATE (blocks merge)
+    - severity: CRITICAL
+      exploitable: true
+    - severity: CRITICAL
+      exploitable: unknown
+      max_age_days: 0
+    - severity: HIGH
+      exploitable: true
+      max_age_days: 7
+  warn_on:                        # SOFT GATE (logs SARIF, non-blocking)
+    - severity: HIGH
+      exploitable: false
+    - severity: MEDIUM
+    - severity: LOW
+  ignore:                         # Exception with mandatory 30-day sunset date
+    - cve_id: CVE-2023-XXXXX
+      reason: "Temporary waiver pending upstream vendor patch"
+      expires: 2027-01-19
+
+# Context-aware path overrides for high-risk code paths
+max_criticality:
+  - path: "auth/**"
+    threshold: CRITICAL_ONLY
+  - path: "payment/**"
+    threshold: CRITICAL_ONLY
+  - path: "**/secrets*"
+    threshold: CRITICAL_ONLY
