@@ -1,4 +1,4 @@
-// INTENTIONAL TEST SECRET (Part 1 - Deliverable 1: Verify Gitleaks Block)
+// INTENTIONAL TEST SECRET (Part 1 - Deliverable 1: Verify Gitleaks Red X)
 const AWS_KEY = "AKIAIOSFODNN7EXAMPLE";
 const DB_PASSWORD = "SuperSecretAdminPassword2024!";
 
